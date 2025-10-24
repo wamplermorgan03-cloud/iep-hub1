@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>My IEP Data Hub — Canva App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root{
+      --pink:#F8BBD0; --sky:#81D4FA; --lav:#CE93D8; --lime:#AED581; --peach:#FFCC80; --teal:#4DB6AC;
+      --orange:#FFB74D; --coral:#FF8A65; --yellow:#FFF176; --lblue:#90CAF9; --red:#E57373; --mint:#A5D6A7;
+      --k:#FFF59D; --g1:#BBDEFB; --g2:#C8E6C9; --g3:#E1BEE7;
+    }
+    .card{ box-shadow: 0 10px 24px rgba(0,0,0,0.06); }
+    .btn{ display:inline-flex; align-items:center; gap:0.5rem; padding:0.5rem 0.75rem; border-radius:0.75rem; border:1px solid #e2e8f0; background:#fff; }
+    .btn:hover{ background:#f8fafc; }
+    .pill{ font-size:0.75rem; padding:0.25rem 0.5rem; border-radius:0.75rem; border:1px solid #e2e8f0; background:#fff; }
+    .field{ width:100%; border-radius:0.75rem; border:1px solid #e2e8f0; padding:0.5rem 0.75rem; background:#fff; }
+    .grid-col{ display:grid; gap:0.75rem; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-amber-50 to-blue-50">
+  <div class="max-w-7xl mx-auto p-4">
+    <header class="flex items-center gap-3 mb-4">
+      <h1 class="text-2xl font-bold">My IEP Data Hub</h1>
+      <span class="pill" style="background:#FBCFE8">Bright Classroom</span>
+      <nav class="ml-auto flex gap-2">
+        <button class="btn" onclick="nav('dashboard')">Dashboard</button>
+        <button class="btn" onclick="nav('students')">Students</button>
+        <button class="btn" onclick="nav('accom')">Accommodations</button>
+        <button class="btn" onclick="nav('calendar')">Calendar</button>
+        <button class="btn" onclick="nav('goalbank')">Goal Bank</button>
+        <button class="btn" onclick="nav('resources')">Resources</button>
+        <button class="btn" onclick="nav('settings')">Settings</button>
+      </nav>
+    </header>
+
+    <main id="app" class="grid gap-4"></main>
+
+    <footer class="text-[11px] text-slate-500 mt-6">Tip: Use Settings → Export JSON at the end of each 9 weeks.</footer>
+  </div>
+
+<script>
+// ---- Data / Model ------------------------------------------------------------
+const STORAGE_KEY = "iep-canva-app";
+const CONTENT_AREAS = [
+  ["preAcademic","Pre-Academic Skills","var(--pink)"],
+  ["basicReading","Basic Reading Skills","var(--sky)"],
+  ["literacy","Literacy","var(--lav)"],
+  ["fluency","Fluency","var(--lime)"],
+  ["comprehension","Comprehension","var(--peach)"],
+  ["mathCalc","Math Calculation","var(--teal)"],
+  ["mathPS","Math Problem Solving","var(--orange)"],
+  ["writtenExpression","Written Expression","var(--coral)"],
+  ["taskAttention","Task-Attention","var(--yellow)"],
+  ["adaptiveDev","Adaptive Development","var(--lblue)"],
+  ["behavior","Behavior","var(--red)"],
+  ["selfHelp","Self-Help","var(--mint)"],
+];
+
+const GRADES = ["K","1","2","3"];
+
+function initialsOf(name){
+  return (name||"").trim().split(/\s+/).map(p=>p[0]||"").join("").toUpperCase();
+}
+function emptyGoal(){
+  return {
+    annual:"",
+    obj1:"",
+    obj2:"",
+    obj1Rule:{ masteryPercent:null, reqSuccesses:null, reqTrials:null },
+    obj2Rule:{ masteryPercent:null, reqSuccesses:null, reqTrials:null },
+    quarters:[[],[],[],[]]
+  };
+}
+function seedStudent(name, grade, iepDate){
+  return {
+    id: name.toLowerCase().replace(/[^a-z0-9]+/g,"-"),
+    name, initials: initialsOf(name), dob:"", grade,
+    iepDate, exceptionality:"",
+    services:{speech:false,ot:false,pt:false,ape:false},
+    healthPlan:false, accommodations:false,
+    contentFlags: Object.fromEntries(CONTENT_AREAS.map(([k])=>[k,false])),
+    goals:{}
+  };
+}
+
+const defaultData = {
+  quarter: 1,
+  students: [
+    (()=>{
+      const s = seedStudent("Kari Monroe","1","2024-11-15");
+      s.exceptionality = "SLD";
+      s.services.speech = true;
+      s.accommodations = true;
+      s.contentFlags.basicReading = true;
+      s.contentFlags.fluency = true;
+      s.goals.basicReading = emptyGoal();
+      s.goals.basicReading.annual = "Given decodable text and word lists, Kari will decode CVC/CVCC words with 85% accuracy across 3 consecutive probes.";
+      s.goals.basicReading.obj1 = "Decode CVC with 80% on 2/3 trials.";
+      s.goals.basicReading.obj1Rule = { masteryPercent:80, reqSuccesses:2, reqTrials:3 };
+      s.goals.basicReading.obj2 = "Decode CVCC with 70% on 4/5 trials.";
+      s.goals.basicReading.obj2Rule = { masteryPercent:70, reqSuccesses:4, reqTrials:5 };
+      s.goals.fluency = emptyGoal();
+      s.goals.fluency.annual = "Read 1st-grade passages at 35 WCPM with 95% accuracy across 3 consecutive probes.";
+      s.goals.fluency.obj1 = "Read SW/CCVC lists ≥80% on 2/3 trials.";
+      s.goals.fluency.obj1Rule = { masteryPercent:80, reqSuccesses:2, reqTrials:3 };
+      return s;
+    })(),
+    (()=>{
+      const s = seedStudent("Aiden Reyes","2","2025-02-20");
+      s.exceptionality = "OHI";
+      s.services.ot = true;
+      s.healthPlan = true;
+      s.contentFlags.mathCalc = true;
+      s.contentFlags.writtenExpression = true;
+      s.goals.mathCalc = emptyGoal();
+      s.goals.mathCalc.annual = "Solve mixed add/sub within 20 with 85% accuracy on 3/4 trials.";
+      s.goals.mathCalc.obj1 = "Addition within 20 ≥80% on 2/3 trials.";
+      s.goals.mathCalc.obj1Rule = { masteryPercent:80, reqSuccesses:2, reqTrials:3 };
+      s.goals.writtenExpression = emptyGoal();
+      s.goals.writtenExpression.annual = "Write 3-sentence paragraphs with capitals and end marks in 4/5 trials.";
+      s.goals.writtenExpression.obj1 = "Capitals at sentence start in 80% of opportunities on 2/3 trials.";
+      s.goals.writtenExpression.obj1Rule = { masteryPercent:80, reqSuccesses:2, reqTrials:3 };
+      return s;
+    })(),
+  ],
+  resources: [
+    { student:"(Any)", area:"fluency", label:"DIBELS-style passages", url:"https://example.com/dibels" },
+    { student:"(Any)", area:"basicReading", label:"Decodable word lists", url:"https://example.com/decodables" },
+    { student:"(Any)", area:"mathCalc", label:"Mixed facts practice", url:"https://example.com/mixed-facts" },
+  ],
+  goalBank: [
+    { area:"fluency", annual:"Increase WCPM to grade-level benchmark with ≥95% accuracy", obj1:"SW & CCVC ≥80% (2/3)", obj2:"1st grade passage 35 WCPM (3/3)" },
+    { area:"basicReading", annual:"Decode CVC/CVCC with ≥80% accuracy", obj1:"CVC ≥80% (2/3)", obj2:"CVCC ≥70% (4/5)" },
+    { area:"mathCalc", annual:"Mixed add/sub within 20 ≥85% (3/4)", obj1:"Addition within 20 ≥80% (2/3)", obj2:"Subtraction within 20 ≥80% (2/3)" },
+  ],
+};
+
+let state = load() || defaultData;
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function load(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)||""); }catch(e){ return null; } }
+
+function percent(correct,total){ if(!total||total<=0||correct==null) return null; return Math.round((correct/total)*1000)/10; }
+function achieved(rule, percents){
+  const { masteryPercent, reqSuccesses, reqTrials } = rule || {};
+  if(masteryPercent==null||reqSuccesses==null||reqTrials==null||reqTrials<=0) return false;
+  const valid = percents.filter(p=> typeof p === 'number');
+  if(valid.length < reqTrials) return false;
+  const lastN = valid.slice(-reqTrials);
+  const successes = lastN.filter(p=> p>=masteryPercent).length;
+  return successes >= reqSuccesses;
+}
+function fmtDate(d){ const z=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`; }
+
+let currentTab = "dashboard";
+let openStudentId = null;
+function nav(tab){ currentTab = tab; openStudentId = null; render(); }
+function openStudent(id){ currentTab = "student"; openStudentId = id; render(); }
+
+function icon(name){ return `<i data-lucide="${name}" class="w-4 h-4"></i>`; }
+
+function QuarterTable(areaColor, quarterIndex, goal){
+  const rows = goal.quarters[quarterIndex];
+  const filled = rows.length ? rows : Array.from({length:12},()=>({date:"",correct:null,total:null}));
+  const trs = filled.map((r,i)=>{
+    const pct = percent(r.correct, r.total);
+    return `<tr class="border-t">
+      <td class="px-3 py-1"><input type="date" class="field" value="${r.date||""}" data-qt="date" data-row="${i}"></td>
+      <td class="px-3 py-1"><input type="number" class="field" placeholder="0" value="${r.correct??""}" data-qt="correct" data-row="${i}"></td>
+      <td class="px-3 py-1"><input type="number" class="field" placeholder="0" value="${r.total??""}" data-qt="total" data-row="${i}"></td>
+      <td class="px-3 py-1 font-medium">${pct==null?"":pct+"%"}</td>
+    </tr>`;
+  }).join("");
+  return `<div class="overflow-auto border rounded-xl" style="border-color:${areaColor}">
+    <table class="w-full text-sm">
+      <thead style="background:${areaColor}"><tr class="text-left">
+        <th class="px-3 py-2">Date</th><th class="px-3 py-2">Correct</th><th class="px-3 py-2">Total</th><th class="px-3 py-2">%</th>
+      </tr></thead>
+      <tbody>${trs}</tbody>
+    </table>
+  </div>`;
+}
+
+function StudentGoalCard(area, goal, quarter){
+  const color = area[2];
+  const idx = quarter-1;
+  const active = goal.quarters[idx] || [];
+  thePerc = active.map(r=>percent(r.correct, r.total));
+  const obj1Done = achieved(goal.obj1Rule, thePerc);
+  const obj2Done = achieved(goal.obj2Rule, thePerc);
+  const id = Math.random().toString(36).slice(2);
+  const chartId = "c_"+id;
+  setTimeout(()=>{
+    const ctx = document.getElementById(chartId);
+    if(!ctx) return;
+    const data = (goal.quarters[idx]||[]).filter(r=>r.date).map(r=>({x:r.date,y:percent(r.correct,r.total)||0}));
+    new Chart(ctx, { type:'line',
+      data:{ datasets:[{ label:'% (Active Quarter)', data, borderWidth:3, tension:.3 }]},
+      options:{ responsive:true, maintainAspectRatio:false, parsing:false,
+        scales:{ y:{ min:0, max:100, ticks:{ callback:(v)=>v+'%' } } } }
+    });
+  },0);
+  return `<div class="card rounded-2xl border" style="border-color:${color}">
+    <div class="p-4">
+      <div class="flex items-center justify-between">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:${color}">${area[1]}</div>
+        <span class="pill" style="background:${color}">Q${quarter}</span>
+      </div>
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="grid-col">
+          <label class="text-sm text-slate-600">Annual Goal</label>
+          <textarea class="field" data-bind="annual" style="border-color:${color}">${goal.annual||""}</textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="grid-col">
+            <label class="text-sm text-slate-600">Objective 1</label>
+            <textarea class="field" data-bind="obj1" style="border-color:${color}">${goal.obj1||""}</textarea>
+          </div>
+          <div class="grid-col">
+            <label class="text-sm text-slate-600">Objective 2</label>
+            <textarea class="field" data-bind="obj2" style="border-color:${color}">${goal.obj2||""}</textarea>
+          </div>
+          <div class="grid grid-cols-3 gap-2 col-span-2">
+            <div class="grid-col"><label class="text-sm">Obj1 Mastery %</label><input class="field" type="number" placeholder="80" data-bind="obj1p" value="${goal.obj1Rule.masteryPercent??""}"></div>
+            <div class="grid-col"><label class="text-sm">Obj1 Successes</label><input class="field" type="number" placeholder="2" data-bind="obj1s" value="${goal.obj1Rule.reqSuccesses??""}"></div>
+            <div class="grid-col"><label class="text-sm">Obj1 Trials</label><input class="field" type="number" placeholder="3" data-bind="obj1t" value="${goal.obj1Rule.reqTrials??""}"></div>
+            <div class="grid-col"><label class="text-sm">Obj2 Mastery %</label><input class="field" type="number" placeholder="70" data-bind="obj2p" value="${goal.obj2Rule.masteryPercent??""}"></div>
+            <div class="grid-col"><label class="text-sm">Obj2 Successes</label><input class="field" type="number" placeholder="4" data-bind="obj2s" value="${goal.obj2Rule.reqSuccesses??""}"></div>
+            <div class="grid-col"><label class="text-sm">Obj2 Trials</label><input class="field" type="number" placeholder="5" data-bind="obj2t" value="${goal.obj2Rule.reqTrials??""}"></div>
+            <div class="flex items-center gap-2 col-span-3">
+              <span class="text-sm px-3 py-1 rounded-xl ${obj1Done?'bg-emerald-100 text-emerald-900':'bg-slate-100 text-slate-700'}">Objective 1 ${obj1Done?'✅ Achieved':''}</span>
+              <span class="text-sm px-3 py-1 rounded-xl ${obj2Done?'bg-emerald-100 text-emerald-900':'bg-slate-100 text-slate-700'}">Objective 2 ${obj2Done?'✅ Achieved':''}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-4 grid lg:grid-cols-2 gap-4">
+        <div>
+          <div class="text-sm mb-2">Active 9 Weeks Data</div>
+          ${QuarterTable(color, idx, goal)}
+        </div>
+        <div class="rounded-2xl border p-3" style="border-color:${color}">
+          <div class="text-sm mb-2">Growth Chart (Active Quarter)</div>
+          <div class="h-[220px]"><canvas id="${chartId}"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function Dashboard(){
+  const upcoming = (()=>{
+    const today = new Date();
+    const evts = [];
+    state.students.forEach(s=>{
+      if(!s.iepDate) return;
+      const d = new Date(s.iepDate); d.setFullYear(d.getFullYear()+1);
+      const iep20 = new Date(d); iep20.setDate(d.getDate()-20);
+      const pnl40 = new Date(d); pnl40.setDate(d.getDate()-40);
+      if(iep20>=today) evts.push({date:fmtDate(iep20),title:`${s.initials} – IEP due`});
+      if(pnl40>=today) evts.push({date:fmtDate(pnl40),title:`${s.initials} – PNL due`});
+    });
+    return evts.sort((a,b)=>a.date.localeCompare(b.date)).slice(0,6);
+  })();
+
+  return `<div class="grid lg:grid-cols-3 gap-4">
+    <div class="card rounded-2xl lg:col-span-2 border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#FFF3C4">Quarter Focus</div>
+        <div class="flex items-center gap-2">
+          <div class="text-sm">Current 9 Weeks:</div>
+          <select class="field w-28" id="quarterSel">
+            <option value="1"${state.quarter===1?" selected":""}>1</option>
+            <option value="2"${state.quarter===2?" selected":""}>2</option>
+            <option value="3"${state.quarter===3?" selected":""}>3</option>
+            <option value="4"${state.quarter===4?" selected":""}>4</option>
+          </select>
+          <button class="btn ml-auto" onclick="nav('students')">${icon('users')}Go to Student List</button>
+        </div>
+      </div>
+    </div>
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#E1F0FF">Upcoming</div>
+        <div class="grid gap-2">
+          ${upcoming.length===0?'<div class="text-sm text-slate-600">No upcoming reminders yet.</div>':upcoming.map(e=>`
+            <div class="rounded-xl border p-2 flex items-center gap-2">
+              <i data-lucide="calendar" class="w-4 h-4"></i><div class="font-medium">${e.date}</div><div class="text-sm">${e.title}</div>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="card rounded-2xl border lg:col-span-3">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#E8F5E9">Goal Bank (quick picks)</div>
+        <div class="grid md:grid-cols-3 gap-3">
+          ${state.goalBank.map(g=>{
+            const area = CONTENT_AREAS.find(x=>x[0]===g.area);
+            return `<div class="rounded-2xl border p-3" style="border-color:${area[2]}">
+              <div class="text-xs mb-1" style="color:${area[2]}">${area[1]}</div>
+              <div class="font-medium text-sm">${g.annual}</div>
+              <div class="text-slate-600 text-xs">• ${g.obj1}</div>
+              <div class="text-slate-600 text-xs">• ${g.obj2}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function Students(){
+  const options = GRADES.map(g=>`<option>${g}</option>`).join("");
+  return `<div class="grid gap-3">
+    <div class="flex items-center gap-2">
+      <input id="search" placeholder="Search by name" class="field max-w-xs"/>
+      <select id="gradeFilter" class="field w-40">
+        <option>All</option>${options}
+      </select>
+      <button class="btn ml-auto" onclick="addStudent()"><i data-lucide="plus" class="w-4 h-4"></i>Add Student</button>
+    </div>
+    <div class="overflow-auto rounded-2xl border">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-50"><tr class="text-left">
+          <th class="px-3 py-2">Name</th><th class="px-3 py-2">DOB</th><th class="px-3 py-2">Grade</th>
+          <th class="px-3 py-2">IEP Date</th><th class="px-3 py-2">Exceptionality</th>
+          <th class="px-3 py-2">Services</th><th class="px-3 py-2">Health</th><th class="px-3 py-2">Accom.</th>
+          <th class="px-3 py-2">Areas</th><th class="px-3 py-2">Open</th>
+        </tr></thead>
+        <tbody id="studentRows"></tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+function StudentRows(filterName="", grade="All"){
+  const gradeBg = {K:"var(--k)",1:"var(--g1)",2:"var(--g2)",3:"var(--g3)"};
+  return state.students.filter(s=> (grade==="All"||s.grade===grade) && s.name.toLowerCase().includes(filterName.toLowerCase()))
+    .map(s=>`<tr class="border-t">
+      <td class="px-3 py-2"><input class="field" value="${s.name}" data-sid="${s.id}" data-field="name"></td>
+      <td class="px-3 py-2"><input type="date" class="field" value="${s.dob||""}" data-sid="${s.id}" data-field="dob"></td>
+      <td class="px-3 py-2">
+        <select class="field" style="background:${gradeBg[s.grade]}" data-sid="${s.id}" data-field="grade">
+          ${GRADES.map(g=>`<option value="${g}" ${s.grade===g?'selected':''}>${g}</option>`).join('')}
+        </select>
+      </td>
+      <td class="px-3 py-2"><input type="date" class="field" value="${s.iepDate||""}" data-sid="${s.id}" data-field="iepDate"></td>
+      <td class="px-3 py-2"><input class="field" placeholder="SLD, OHI, Autism, …" value="${s.exceptionality||""}" data-sid="${s.id}" data-field="exceptionality"></td>
+      <td class="px-3 py-2">
+        <div class="flex flex-wrap gap-2">
+          ${["speech","ot","pt","ape"].map(k=>`
+            <label class="flex items-center gap-1 text-xs"><input type="checkbox" ${s.services[k]?'checked':''} data-sid="${s.id}" data-service="${k}"> ${k}</label>
+          `).join('')}
+        </div>
+      </td>
+      <td class="px-3 py-2"><input type="checkbox" ${s.healthPlan?'checked':''} data-sid="${s.id}" data-flag="healthPlan"></td>
+      <td class="px-3 py-2"><input type="checkbox" ${s.accommodations?'checked':''} data-sid="${s.id}" data-flag="accommodations"></td>
+      <td class="px-3 py-2">
+        <button class="btn" data-areas="${s.id}"><i data-lucide="list-checks" class="w-4 h-4"></i>Select Areas</button>
+      </td>
+      <td class="px-3 py-2"><button class="btn" onclick="openStudent('${s.id}')"><i data-lucide="target" class="w-4 h-4"></i>IEP Goals</button></td>
+    </tr>`).join('');
+}
+
+function AreasDialog(s){
+  const rows = CONTENT_AREAS.map(([k,label,color])=>`
+    <label class="flex items-center gap-2">
+      <input type="checkbox" ${s.contentFlags[k]?'checked':''} data-area="${k}" data-sid="${s.id}">
+      <span class="text-sm" style="color:${color}">${label}</span>
+    </label>`).join('');
+  const wrap = document.createElement('div');
+  wrap.className = "fixed inset-0 bg-black/40 flex items-center justify-center z-50";
+  wrap.innerHTML = `<div class="bg-white rounded-2xl p-4 w-[520px] card">
+    <div class="text-lg font-semibold mb-3">Content Areas</div>
+    <div class="grid grid-cols-2 gap-3">${rows}</div>
+    <div class="mt-4 flex justify-end gap-2">
+      <button class="btn" id="closeAreas">Close</button>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector("#closeAreas").onclick = ()=>wrap.remove();
+  wrap.querySelectorAll("[data-area]").forEach(el=>{
+    el.addEventListener("change",()=>{
+      const k = el.getAttribute("data-area");
+      const sid = el.getAttribute("data-sid");
+      const st = state.students.find(x=>x.id===sid);
+      st.contentFlags[k] = el.checked;
+      if(el.checked && !st.goals[k]) st.goals[k] = emptyGoal();
+      save();
+    });
+  });
+}
+
+function StudentDetail(){
+  const s = state.students.find(x=>x.id===openStudentId);
+  if(!s) return `<div>Student not found.</div>`;
+  const areaCards = CONTENT_AREAS.filter(([k])=> s.contentFlags[k]);
+  const areaHtml = areaCards.map(([k,label,color])=>{
+    const g = s.goals[k] || emptyGoal();
+    return `<div>${StudentGoalCard([k,label,color], g, state.quarter)}</div>`;
+  }).join('');
+
+  return `<div class="grid gap-4">
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="text-xl font-semibold">${s.name}</div>
+          <span class="pill">${s.initials}</span>
+          <span class="pill">Grade ${s.grade}</span>
+          ${s.exceptionality?`<span class="pill">${s.exceptionality}</span>`:''}
+          <div class="ml-auto flex items-center gap-2">
+            <div class="text-sm">Active 9 Weeks:</div>
+            <select id="qsel" class="field w-24">
+              <option value="1"${state.quarter===1?" selected":""}>1</option>
+              <option value="2"${state.quarter===2?" selected":""}>2</option>
+              <option value="3"${state.quarter===3?" selected":""}>3</option>
+              <option value="4"${state.quarter===4?" selected":""}>4</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4 mt-3">
+          <div><label class="text-sm">DOB</label><input type="date" class="field" id="sdob" value="${s.dob||""}"></div>
+          <div><label class="text-sm">IEP Date</label><input type="date" class="field" id="siep" value="${s.iepDate||""}"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#E1F0FF">Quick Links (Resources)</div>
+        <div class="grid md:grid-cols-3 gap-3">
+          ${state.resources.filter(r=> r.student===s.name || r.student==="(Any)").map(r=>{
+            const a = CONTENT_AREAS.find(x=>x[0]===r.area);
+            const border = a ? a[2] : '#ddd';
+            return `<a target="_blank" href="${r.url}" class="rounded-2xl border p-3 flex items-center justify-between" style="border-color:${border}">
+              <div class="text-sm font-medium">${r.label}</div><span><i data-lucide="external-link" class="w-4 h-4"></i></span></a>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="grid gap-6">${areaHtml || '<div class="text-slate-600">No content areas selected. Use "Select Areas" on the Student List.</div>'}</div>
+  </div>`;
+}
+
+function Accommodations(){
+  const list = state.students.filter(s=>s.accommodations);
+  const sections = ["Classroom","Testing","Reading","Writing","Math","Behavior/Sensory","Other"];
+  return `<div class="grid md:grid-cols-2 gap-4">
+    ${list.length===0?'<div class="text-slate-600">No students with accommodations checked yet.</div>':list.map(s=>`
+      <div class="card rounded-2xl border">
+        <div class="p-4">
+          <div class="flex items-center justify-between">
+            <div class="font-semibold">${s.name}</div>
+            <button class="btn" onclick="openStudent('${s.id}')"><i data-lucide="target" class="w-4 h-4"></i>IEP</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3 mt-3">
+            ${sections.map(sec=>`
+              <div class="rounded-2xl border p-3">
+                <div class="text-sm font-medium mb-2">${sec}</div>
+                <div class="grid gap-2">
+                  ${["Preferential seating","Chunked instructions","Frequent checks for understanding","Extended time","Small-group setting"].map(item=>`
+                    <label class="flex items-center gap-2 text-sm"><input type="checkbox"> ${item}</label>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`).join('')}
+  </div>`;
+}
+
+function CalendarPage(){
+  const ref = new Date();
+  const y = ref.getFullYear(), m = ref.getMonth();
+  const first = new Date(y,m,1);
+  const start = new Date(first); start.setDate(first.getDate() - ((first.getDay()+6)%7));
+  const cells = []; let d = new Date(start);
+  for(let i=0;i<42;i++){ cells.push(new Date(d)); d.setDate(d.getDate()+1); }
+  const events = {};
+  state.students.forEach(s=>{
+    if(!s.iepDate) return;
+    const base = new Date(s.iepDate); base.setFullYear(base.getFullYear()+1);
+    const iep20 = new Date(base); iep20.setDate(base.getDate()-20);
+    const pnl40 = new Date(base); pnl40.setDate(base.getDate()-40);
+    const mark=(dt,title)=>{ const k=fmtDate(dt); (events[k]??=[]).push({title, id:s.id}); };
+    mark(pnl40, `${s.initials} – PNL due`);
+    mark(iep20, `${s.initials} – IEP due`);
+  });
+  const monthName = ref.toLocaleString(undefined,{month:'long',year:'numeric'});
+  return `<div class="grid gap-3">
+    <div class="text-lg font-semibold">${monthName}</div>
+    <div class="grid grid-cols-7 gap-2">
+      ${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="text-xs text-slate-500 text-center">${d}</div>`).join('')}
+      ${cells.map(dt=>{
+        const inMonth = dt.getMonth()===m;
+        const key = fmtDate(dt);
+        const ev = events[key]||[];
+        return `<div class="rounded-2xl p-2 border min-h-[90px] ${inMonth?'bg-white':'bg-slate-50'}">
+          <div class="text-xs text-slate-600 mb-1">${dt.getDate()}</div>
+          <div class="grid gap-1">${ev.map(e=>`<button class="text-[11px] text-left rounded-md px-2 py-1 bg-emerald-50 hover:bg-emerald-100" onclick="openStudent('${e.id}')">${e.title}</button>`).join('')}</div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
+function GoalBank(){
+  const areaOpts = CONTENT_AREAS.map(([k,l])=>`<option value="${k}">${l}</option>`).join("");
+  return `<div class="grid lg:grid-cols-2 gap-4">
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#FFF3C4">Add to Goal Bank</div>
+        <div class="grid gap-2">
+          <select id="gbArea" class="field"><option value="">Select area…</option>${areaOpts}</select>
+          <div><label class="text-sm">Annual Goal</label><textarea id="gbAnnual" class="field"></textarea></div>
+          <div><label class="text-sm">Objective 1</label><textarea id="gbObj1" class="field"></textarea></div>
+          <div><label class="text-sm">Objective 2</label><textarea id="gbObj2" class="field"></textarea></div>
+          <button class="btn" onclick="saveGoalBank()"><i data-lucide="plus" class="w-4 h-4"></i>Save Goal</button>
+        </div>
+      </div>
+    </div>
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#E1F0FF">Saved Goals</div>
+        <div class="grid gap-2">
+          ${state.goalBank.map(g=>{
+            const a = CONTENT_AREAS.find(x=>x[0]===g.area);
+            return `<div class="rounded-2xl border p-3" style="border-color:${a[2]}">
+              <div class="text-xs mb-1" style="color:${a[2]}">${a[1]}</div>
+              <div class="font-medium text-sm">${g.annual}</div>
+              <div class="text-xs text-slate-600">• ${g.obj1}</div>
+              <div class="text-xs text-slate-600">• ${g.obj2}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function Resources(){
+  const areaOpts = `<option value="(Any)">(Any)</option>`+CONTENT_AREAS.map(([k,l])=>`<option value="${k}">${l}</option>`).join("");
+  return `<div class="grid lg:grid-cols-2 gap-4">
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#E8F5E9">Add Resource</div>
+        <div class="grid gap-2">
+          <div><label class="text-sm">Student (optional)</label><input id="rStudent" class="field" placeholder="Exact name or leave blank for (Any)"></div>
+          <div><label class="text-sm">Content Area</label><select id="rArea" class="field">${areaOpts}</select></div>
+          <div><label class="text-sm">Label</label><input id="rLabel" class="field" placeholder="e.g., DIBELS-style passages"></div>
+          <div><label class="text-sm">URL</label><input id="rUrl" class="field" placeholder="https://…"></div>
+          <button class="btn" onclick="addResource()"><i data-lucide="plus" class="w-4 h-4"></i>Add</button>
+        </div>
+      </div>
+    </div>
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#FFF3C4">Resource Library</div>
+        <div class="grid md:grid-cols-2 gap-3">
+          ${state.resources.map(r=>{
+            const a = CONTENT_AREAS.find(x=>x[0]===r.area);
+            const border = a? a[2] : '#ddd';
+            return `<a target="_blank" href="${r.url}" class="rounded-2xl border p-3" style="border-color:${border}">
+              <div class="text-xs text-slate-500">${r.student}</div>
+              <div class="font-medium">${r.label}</div>
+              <div class="text-xs truncate text-slate-600">${r.url}</div>
+            </a>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function Settings(){
+  return `<div class="grid gap-4">
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#E1F0FF">Data Import / Export</div>
+        <div class="flex items-center gap-2">
+          <button class="btn" onclick="exportJson()"><i data-lucide="download" class="w-4 h-4"></i>Export JSON</button>
+          <label class="btn cursor-pointer"><i data-lucide="upload" class="w-4 h-4"></i><input type="file" accept="application/json" class="hidden" onchange="importJson(event)"> Import JSON</label>
+        </div>
+        <div class="text-xs text-slate-500 mt-2">Export before/after each 9 weeks as a quick backup.</div>
+      </div>
+    </div>
+    <div class="card rounded-2xl border">
+      <div class="p-4">
+        <div class="rounded-2xl px-4 py-2 font-semibold mb-2" style="background:#E8F5E9">Embed in Canva</div>
+        <div class="text-sm text-slate-700 grid gap-2">
+          <div>1. Host this file (index.html) on GitHub Pages, Netlify, or your district web space.</div>
+          <div>2. In Canva: <em>Apps → Embed</em> → paste the hosted link → <strong>Use website</strong>.</div>
+          <div>3. Share the Canva link with teachers; each can export/import their JSON to carry data across years.</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render(){
+  const app = document.getElementById("app");
+  if(currentTab==="dashboard") app.innerHTML = Dashboard();
+  if(currentTab==="students") app.innerHTML = Students();
+  if(currentTab==="student") app.innerHTML = StudentDetail();
+  if(currentTab==="accom") app.innerHTML = Accommodations();
+  if(currentTab==="calendar") app.innerHTML = CalendarPage();
+  if(currentTab==="goalbank") app.innerHTML = GoalBank();
+  if(currentTab==="resources") app.innerHTML = Resources();
+  if(currentTab==="settings") app.innerHTML = Settings();
+
+  lucide.createIcons();
+
+  const qsel = document.getElementById("quarterSel");
+  if(qsel){ qsel.onchange = ()=>{ state.quarter = Number(qsel.value); save(); render(); }; }
+
+  if(currentTab==="students"){
+    const tbody = document.getElementById("studentRows");
+    const search = document.getElementById("search");
+    const gradeF = document.getElementById("gradeFilter");
+    function refreshRows(){
+      tbody.innerHTML = StudentRows(search.value, gradeF.value);
+      lucide.createIcons();
+      tbody.querySelectorAll("[data-sid][data-field]").forEach(el=>{
+        el.addEventListener('input',()=>{
+          const sid = el.getAttribute('data-sid');
+          const field = el.getAttribute('data-field');
+          const s = state.students.find(x=>x.id===sid);
+          s[field] = el.value; if(field==='name') s.initials = initialsOf(el.value); save();
+        });
+      });
+      tbody.querySelectorAll("[data-service]").forEach(el=>{
+        el.addEventListener('change',()=>{
+          const sid = el.getAttribute('data-sid'); const key = el.getAttribute('data-service');
+          const s = state.students.find(x=>x.id===sid); s.services[key] = el.checked; save();
+        });
+      });
+      tbody.querySelectorAll("[data-flag]").forEach(el=>{
+        el.addEventListener('change',()=>{ const sid=el.getAttribute('data-sid'); const k=el.getAttribute('data-flag'); const s=state.students.find(x=>x.id===sid); s[k]=el.checked; save(); });
+      });
+      tbody.querySelectorAll("[data-areas]").forEach(el=>{
+        el.addEventListener('click',()=>{ const sid=el.getAttribute('data-areas'); const s=state.students.find(x=>x.id===sid); AreasDialog(s); });
+      });
+    }
+    search.oninput = refreshRows; gradeF.onchange = refreshRows; refreshRows();
+  }
+
+  if(currentTab==="student"){
+    const s = state.students.find(x=>x.id===openStudentId);
+    const qsel = document.getElementById('qsel'); if(qsel){ qsel.onchange = ()=>{ state.quarter = Number(qsel.value); save(); render(); } }
+    const sdob = document.getElementById('sdob'); if(sdob){ sdob.onchange = ()=>{ s.dob = sdob.value; save(); } }
+    const siep = document.getElementById('siep'); if(siep){ siep.onchange = ()=>{ s.iepDate = siep.value; save(); } }
+
+    document.querySelectorAll('[data-bind]').forEach(el=>{
+      el.addEventListener('input',()=>{
+        const key = el.getAttribute('data-bind');
+        CONTENT_AREAS.forEach(([k])=>{
+          if(!s.contentFlags[k]) return;
+          const g = s.goals[k] || emptyGoal();
+          if(key==='annual') g.annual = el.value;
+          if(key==='obj1') g.obj1 = el.value;
+          if(key==='obj2') g.obj2 = el.value;
+          if(key==='obj1p') g.obj1Rule.masteryPercent = el.value? Number(el.value): null;
+          if(key==='obj1s') g.obj1Rule.reqSuccesses = el.value? Number(el.value): null;
+          if(key==='obj1t') g.obj1Rule.reqTrials = el.value? Number(el.value): null;
+          if(key==='obj2p') g.obj2Rule.masteryPercent = el.value? Number(el.value): null;
+          if(key==='obj2s') g.obj2Rule.reqSuccesses = el.value? Number(el.value): null;
+          if(key==='obj2t') g.obj2Rule.reqTrials = el.value? Number(el.value): null;
+          s.goals[k] = g; save();
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-qt]').forEach(el=>{
+      el.addEventListener('input',()=>{
+        CONTENT_AREAS.forEach(([k])=>{
+          if(!s.contentFlags[k]) return;
+          const g = s.goals[k] || emptyGoal();
+          const idx = state.quarter-1;
+          const row = Number(el.getAttribute('data-row'));
+          const field = el.getAttribute('data-qt');
+          const arr = g.quarters[idx].length? g.quarters[idx]: Array.from({length:12},()=>({date:"",correct:null,total:null}));
+          if(field==='date') arr[row].date = el.value;
+          if(field==='correct') arr[row].correct = el.value===''? null: Number(el.value);
+          if(field==='total') arr[row].total = el.value===''? null: Number(el.value);
+          g.quarters[idx] = arr; s.goals[k] = g; save();
+        });
+        render();
+      });
+    });
+  }
+}
+
+function addStudent(){ const s = seedStudent('New Student','K',''); state.students.push(s); save(); render(); }
+function saveGoalBank(){
+  const area = document.getElementById('gbArea').value;
+  const annual = document.getElementById('gbAnnual').value.trim();
+  const obj1 = document.getElementById('gbObj1').value.trim();
+  const obj2 = document.getElementById('gbObj2').value.trim();
+  if(!area||!annual||!obj1||!obj2) return alert('Fill area, annual, obj1, obj2');
+  state.goalBank.push({ area, annual, obj1, obj2 }); save(); render();
+}
+function addResource(){
+  const student = document.getElementById('rStudent').value.trim() || '(Any)';
+  const area = document.getElementById('rArea').value || '(Any)';
+  const label = document.getElementById('rLabel').value.trim();
+  const url = document.getElementById('rUrl').value.trim();
+  if(!label||!url) return alert('Provide label and URL');
+  state.resources.push({ student, area, label, url }); save(); render();
+}
+function exportJson(){
+  const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'iep-app-data.json'; a.click(); URL.revokeObjectURL(url);
+}
+async function importJson(e){
+  const f = e.target.files?.[0]; if(!f) return; const text = await f.text();
+  try{ state = JSON.parse(text); save(); render(); } catch(err){ alert('Invalid JSON'); }
+}
+render();
+</script>
+</body>
+</html>
